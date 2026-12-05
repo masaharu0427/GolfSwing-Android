@@ -19,6 +19,8 @@ final class SequentialFrames implements Clip.FrameReader {
     private final MediaCodec codec;
     private final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
     private final int width, height, rotation;
+    /** Largest accepted distance between the requested time and the frame returned. */
+    private final long toleranceUs;
     private MediaFormat outputFormat;
     private boolean inputEnded, outputEnded;
     private int[] previous, current;
@@ -30,6 +32,7 @@ final class SequentialFrames implements Clip.FrameReader {
         this.width = width;
         this.height = height;
         rotation = clip.rotation;
+        toleranceUs = tolerance(clip.fps);
         if (rotation % 90 != 0) throw new IOException("Unsupported rotation: " + rotation);
         previous = new int[width * height];
         current = new int[width * height];
@@ -87,8 +90,27 @@ final class SequentialFrames implements Clip.FrameReader {
         }
         if (currentUs == Long.MIN_VALUE) throw new IOException("No decoded video frames");
         boolean usePrevious = preferPrevious(previousUs, currentUs, targetUs);
+        long chosenUs = usePrevious ? previousUs : currentUs;
+        // Some decoders occasionally stop advancing or report shifted timestamps; the same picture is
+        // then returned for every later time (e.g. the finish for the whole swing). Fail here so the
+        // caller re-reads with the compatibility reader instead of silently using wrong frames.
+        if (mismatch(chosenUs, targetUs, toleranceUs, outputEnded)) {
+            throw new IOException("Sequential decoder returned " + chosenUs + " us for " + targetUs + " us");
+        }
         Bitmap bitmap = Bitmap.createBitmap(usePrevious ? previous : current, width, height, Bitmap.Config.ARGB_8888);
         return new Clip.Sample(bitmap, Math.max(0, usePrevious ? previousUs : currentUs));
+    }
+
+    static long tolerance(double fps) {
+        return Math.max(100_000L, fps > 0 ? Math.round(2.5 * 1_000_000 / fps) : 100_000L);
+    }
+
+    /** Whether the frame found is too far from the requested time to be the right one. */
+    static boolean mismatch(long chosenUs, long targetUs, long toleranceUs, boolean streamEnded) {
+        long gap = Math.abs(chosenUs - targetUs);
+        // Past the last frame the last picture is correct; allow up to half a second there.
+        if (streamEnded && targetUs > chosenUs) return gap > Math.max(toleranceUs, 500_000L);
+        return gap > toleranceUs;
     }
 
     static boolean preferPrevious(long previousUs, long currentUs, long targetUs) {
