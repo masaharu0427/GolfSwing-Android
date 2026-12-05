@@ -80,6 +80,89 @@ final class SwingMath {
         return center;
     }
 
+    static final String[] SMOOTHING_NAMES = {"なし（従来）", "弱", "中", "強"};
+    /** Highest frequency of hip motion kept at each smoothing level, in hertz of real time. */
+    private static final double[] SMOOTHING_HZ = {0, 6, 4, 2.5};
+
+    /**
+     * Smooths the pelvis centre for display. MediaPipe's hip points shake by a few pixels from frame
+     * to frame, mostly up and down; the swing's real hip motion is slower. Each continuous run of the
+     * track is fitted with a penalty on its second difference (a Whittaker smoother): frequencies above
+     * the chosen level are removed without lag, and hip-point confidence sets each frame's weight.
+     * Two robust passes then lower the weight of frames far from the curve, so one bad detection does
+     * not bend it. Level 0 returns the track unchanged.
+     */
+    static Point[] smoothTrack(Point[] track, Pose[] poses, double fps, double aspect, int level) {
+        if (level <= 0 || level >= SMOOTHING_HZ.length || fps <= 0) return track;
+        double omega = 2 * Math.PI * SMOOTHING_HZ[level] / fps;
+        if (omega >= 1.5) return track;
+        double lambda = Math.pow(1 / omega, 4);
+        Point[] out = track.clone();
+        for (int start = 0; start < track.length;) {
+            if (track[start] == null) { start++; continue; }
+            int end = start;
+            while (end + 1 < track.length && track[end + 1] != null) end++;
+            int n = end - start + 1;
+            if (n >= 4) {
+                double[] x = new double[n], y = new double[n], base = new double[n];
+                for (int i = 0; i < n; i++) {
+                    x[i] = track[start + i].x * aspect;
+                    y[i] = track[start + i].y;
+                    Pose pose = poses == null ? null : poses[start + i];
+                    base[i] = pose == null ? .3 : Math.max(.1, pose.confidence(23, 24));
+                }
+                double[] weight = base.clone(), sx = null, sy = null;
+                for (int pass = 0; pass < 3; pass++) {
+                    sx = whittaker(x, weight, lambda);
+                    sy = whittaker(y, weight, lambda);
+                    if (pass == 2) break;
+                    double[] residual = new double[n];
+                    for (int i = 0; i < n; i++) residual[i] = Math.hypot(x[i] - sx[i], y[i] - sy[i]);
+                    double scale = Math.max(.002, 4.685 * 1.4826 * percentile(residual.clone(), 0, n, .5));
+                    for (int i = 0; i < n; i++) {
+                        double u = residual[i] / scale;
+                        weight[i] = base[i] * (u >= 1 ? .02 : (1 - u * u) * (1 - u * u));
+                    }
+                }
+                for (int i = 0; i < n; i++) out[start + i] = new Point(sx[i] / aspect, sy[i]);
+            }
+            start = end + 1;
+        }
+        return out;
+    }
+
+    /** Solves (W + lambda D'D) z = W v, D the second difference; banded and symmetric positive definite. */
+    static double[] whittaker(double[] v, double[] w, double lambda) {
+        int n = v.length, band = 2;
+        int[] d = {1, -2, 1};
+        double[][] a = new double[n][2 * band + 1];
+        double[] b = new double[n];
+        for (int i = 0; i < n; i++) {
+            a[i][band] += w[i];
+            b[i] = w[i] * v[i];
+        }
+        for (int r = 0; r + 2 < n; r++) {
+            for (int i = 0; i < 3; i++) {
+                for (int j = 0; j < 3; j++) a[r + i][band + j - i] += lambda * d[i] * d[j];
+            }
+        }
+        for (int k = 0; k < n; k++) {
+            for (int i = k + 1; i <= Math.min(n - 1, k + band); i++) {
+                double f = a[i][band + k - i] / a[k][band];
+                if (f == 0) continue;
+                for (int j = k; j <= Math.min(n - 1, k + band); j++) a[i][band + j - i] -= f * a[k][band + j - k];
+                b[i] -= f * b[k];
+            }
+        }
+        double[] z = new double[n];
+        for (int i = n - 1; i >= 0; i--) {
+            double sum = b[i];
+            for (int j = i + 1; j <= Math.min(n - 1, i + band); j++) sum -= a[i][band + j - i] * z[j];
+            z[i] = sum / a[i][band];
+        }
+        return z;
+    }
+
     static Point[] kneeTrack(Pose[] poses, int landmark, double fps, double aspect) {
         Point[] points = new Point[poses.length];
         int first = -1, last = -1;

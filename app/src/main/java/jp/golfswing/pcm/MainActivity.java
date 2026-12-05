@@ -771,7 +771,7 @@ public final class MainActivity extends Activity {
     private Overlay.Settings options(List<Mark> drawingSnapshot) {
         return new Overlay.Settings(analysis, phases, lines, colors, notes, rod, rodCm(), profile, front,
                 angles, showNumbers, thicknesses, noteColors, noteSizes, noteOffsets, targetDirection, guideOffsets,
-                drawingSnapshot, sharedDrawingPhases);
+                drawingSnapshot, sharedDrawingPhases, displayPelvis(analysis));
     }
 
     private void loadFrame() {
@@ -1155,6 +1155,26 @@ public final class MainActivity extends Activity {
         preview.invalidate();
     }
 
+    // Smoothing of the drawn pelvis centre (0 none ... 3 strong). The result is cached per analysis.
+    private int pelvisSmoothing = 2;
+    private Clip.Analysis smoothedFor;
+    private int smoothedLevel = -1;
+    private Point[] smoothedPelvis;
+
+    private Point[] displayPelvis(Clip.Analysis analysis) {
+        if (analysis == null) return null;
+        if (analysis != smoothedFor || pelvisSmoothing != smoothedLevel) {
+            Clip source = analysis.clip();
+            double analysisFps = analysis.poses().length > 1 && analysis.endUs() > analysis.startUs()
+                    ? (analysis.poses().length - 1) * 1_000_000.0 / (analysis.endUs() - analysis.startUs()) : source.fps;
+            smoothedPelvis = SwingMath.smoothTrack(analysis.pelvis(), analysis.poses(), analysisFps,
+                    (double) source.width / source.height, pelvisSmoothing);
+            smoothedFor = analysis;
+            smoothedLevel = pelvisSmoothing;
+        }
+        return smoothedPelvis;
+    }
+
     private void lineSettings() {
         LinearLayout body = column();
         body.setPadding(dp(20), dp(6), dp(20), dp(8));
@@ -1190,6 +1210,15 @@ public final class MainActivity extends Activity {
         CheckBox angle = checkbox("角度を表示", angles), numeric = checkbox("動画・画像に腰の左右移動量を表示", showNumbers);
         body.addView(angle);
         body.addView(numeric);
+        int[] smoothing = {pelvisSmoothing};
+        Button smooth = button("骨盤中心の円の動きのなめらかさ  " + SwingMath.SMOOTHING_NAMES[smoothing[0]], false, null);
+        smooth.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("骨盤中心の円の動きのなめらかさ")
+                .setSingleChoiceItems(SwingMath.SMOOTHING_NAMES, smoothing[0], (d, choice) -> {
+                    smoothing[0] = choice;
+                    smooth.setText("骨盤中心の円の動きのなめらかさ  " + SwingMath.SMOOTHING_NAMES[choice]);
+                    d.dismiss();
+                }).setNegativeButton("キャンセル", null).show());
+        body.addView(smooth);
         new AlertDialog.Builder(this).setTitle("ライン・数値の表示").setView(scroll(body))
                 .setNegativeButton("キャンセル", null).setPositiveButton("適用", (dialog, which) -> {
                     System.arraycopy(selected, 0, lines, 0, lines.length);
@@ -1197,6 +1226,7 @@ public final class MainActivity extends Activity {
                     System.arraycopy(lineColors, 0, colors, 0, colors.length);
                     angles = angle.isChecked();
                     showNumbers = numeric.isChecked();
+                    pelvisSmoothing = smoothing[0];
                     System.arraycopy(lineWidths, 0, thicknesses, 0, thicknesses.length);
                     refreshLabels();
                 }).show();

@@ -51,11 +51,14 @@ final class Overlay {
         final GuideEdits.Offset[] guideOffsets;
         final List<Drawing.Mark> drawings;
         final int sharedDrawingPhases;
+        /** Pelvis centre as drawn (smoothed); the cm values keep using analysis.pelvis(). */
+        final Point[] displayPelvis;
 
         Settings(Clip.Analysis analysis, int[] phases, boolean[] enabled, int[] colors, String[] notes,
                  Point[] rod, double rodCm, int profile, boolean front, boolean angles, boolean showNumbers,
                  int[] thicknesses, int[] noteColors, int[] noteSizes, Point[] noteOffsets, int targetDirection,
-                 GuideEdits.Offset[] guideOffsets, List<Drawing.Mark> drawings, int sharedDrawingPhases) {
+                 GuideEdits.Offset[] guideOffsets, List<Drawing.Mark> drawings, int sharedDrawingPhases,
+                 Point[] displayPelvis) {
             this.analysis = analysis;
             this.phases = phases.clone();
             this.enabled = enabled.clone();
@@ -75,6 +78,7 @@ final class Overlay {
             this.guideOffsets = guideOffsets.clone();
             this.drawings = Collections.unmodifiableList(new ArrayList<>(drawings));
             this.sharedDrawingPhases = sharedDrawingPhases;
+            this.displayPelvis = displayPelvis == null ? analysis.pelvis() : displayPelvis;
         }
 
         double[] displacement(int frame) {
@@ -170,12 +174,12 @@ final class Overlay {
             }
         }
         if (!options.front) drawRearReferences(p1, frame, phase);
-        Point pelvisReference = options.analysis.pelvis()[options.phases[0]];
+        Point pelvisReference = options.displayPelvis[options.phases[0]];
         if (options.front && options.enabled[Guide.BOTH_KNEES.line]) {
             drawKnee(Guide.RIGHT_KNEE, options.analysis.rightKnee(), frame);
             drawKnee(Guide.LEFT_KNEE, options.analysis.leftKnee(), frame);
         }
-        Point pelvis = options.analysis.pelvis()[frame];
+        Point pelvis = options.displayPelvis[frame];
         if (options.enabled[Guide.PELVIS.line]) {
             if (atAddress && pelvis != null) {
                 guideCircle(Guide.PELVIS, pelvis, PELVIS_RADIUS, false);
