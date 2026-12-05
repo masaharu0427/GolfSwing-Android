@@ -36,19 +36,25 @@ final class SwingMath {
 
     static int round(double value) { return (int) Math.rint(value); }
 
+    /**
+     * Moves one P without moving the others: it stops one frame short of its neighbours. Earlier
+     * versions pushed the neighbours along, so one accidental drag of a later P to the start moved
+     * every P to the first frames.
+     */
     static boolean movePhase(int[] phases, int selected, int requested, int frameCount) {
-        int last = frameCount - (phases.length - selected);
-        int next = Math.max(selected, Math.min(last, requested));
+        int low = selected == 0 ? 0 : phases[selected - 1] + 1;
+        int high = selected == phases.length - 1 ? frameCount - 1 : phases[selected + 1] - 1;
+        int next = Math.max(low, Math.min(high, requested));
         if (phases[selected] == next) return false;
         phases[selected] = next;
-        // Preserve the sequence while moving only the markers that would overlap.
-        for (int i = selected - 1; i >= 0 && phases[i] >= phases[i + 1]; i--) {
-            phases[i] = phases[i + 1] - 1;
-        }
-        for (int i = selected + 1; i < phases.length && phases[i] <= phases[i - 1]; i++) {
-            phases[i] = phases[i - 1] + 1;
-        }
         return true;
+    }
+
+    /** Whether a requested frame was outside the range between the neighbouring Ps. */
+    static boolean blockedByNeighbour(int[] phases, int selected, int requested, int frameCount) {
+        int low = selected == 0 ? 0 : phases[selected - 1] + 1;
+        int high = selected == phases.length - 1 ? frameCount - 1 : phases[selected + 1] - 1;
+        return requested < low || requested > high;
     }
 
     static Point[] pelvis(Pose[] poses, double fps, double aspect) {

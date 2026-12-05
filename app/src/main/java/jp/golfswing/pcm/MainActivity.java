@@ -346,6 +346,7 @@ public final class MainActivity extends Activity {
         fill(fine, previousFrame);
         fill(fine, nextFrame);
         review.addView(fine);
+        review.addView(button("P1〜P10を自動推定の位置に戻す", false, this::restorePhases));
         frameStatus = label("", 13, MUTED);
         frameStatus.setVisibility(View.GONE);
         review.addView(frameStatus);
@@ -613,10 +614,34 @@ public final class MainActivity extends Activity {
         loadFrame();
     }
 
+    private void restorePhases() {
+        if (analysis == null) return;
+        int[] detected = analysis.detection().frames();
+        if (Arrays.equals(detected, phases)) {
+            frameStatus.setText("P1〜P10は自動推定の位置のままです。");
+            refreshLabels();
+            return;
+        }
+        new AlertDialog.Builder(this).setMessage("P1〜P10を解析直後の自動推定の位置に戻しますか？")
+                .setNegativeButton("キャンセル", null).setPositiveButton("戻す", (d, w) -> {
+                    boolean p1Changed = phases[0] != detected[0];
+                    System.arraycopy(detected, 0, phases, 0, phases.length);
+                    if (p1Changed) {
+                        rodTapNotice = null;
+                        Arrays.fill(rod, null);
+                        Arrays.fill(rodDraft, null);
+                        status.setText("P1が移動しました。基準棒の両端を指定し直してください。");
+                    }
+                    frameStatus.setText("P1〜P10を自動推定の位置に戻しました。");
+                    refreshLabels();
+                    loadFrame();
+                }).show();
+    }
+
     private void moveFrame(int requested) {
         if (analysis == null) return;
         int p1Before = phases[0];
-        int[] old = phases.clone();
+        boolean blocked = SwingMath.blockedByNeighbour(phases, selectedPhase, requested, analysis.poses().length);
         boolean changed = SwingMath.movePhase(phases, selectedPhase, requested, analysis.poses().length);
         boolean wasTrim = showingTrim;
         showingTrim = false;
@@ -627,13 +652,7 @@ public final class MainActivity extends Activity {
             Arrays.fill(rodDraft, null);
             if (hadRodPoints || calibrating) status.setText("P1が移動しました。基準棒の両端を指定し直してください。");
         }
-        frameStatus.setText("");
-        for (int i = 0; i < phases.length; i++) {
-            if (i != selectedPhase && old[i] != phases[i]) {
-                frameStatus.setText("前後の順序を保つため、隣のPも移動しました。");
-                break;
-            }
-        }
+        frameStatus.setText(blocked ? "隣のPを越えては動かせません。先に隣のPを動かしてください。" : "");
         refreshLabels();
         if (changed || wasTrim) loadFrame();
     }
