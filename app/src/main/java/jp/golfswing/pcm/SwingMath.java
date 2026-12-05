@@ -99,6 +99,22 @@ final class SwingMath {
      * not bend it. Level 0 returns the track unchanged.
      */
     static Point[] smoothTrack(Point[] track, Pose[] poses, double fps, double aspect, int level) {
+        return smoothTrack(track, poses, fps, aspect, level, 23, 24);
+    }
+
+    /** Centre between two landmarks (both visible), with short gaps bridged as for the pelvis. */
+    static Point[] center(Pose[] poses, int a, int b, double fps) {
+        Point[] out = new Point[poses.length];
+        for (int i = 0; i < poses.length; i++) {
+            Pose pose = poses[i];
+            if (pose != null && pose.visible(a) && pose.visible(b)) out[i] = pose.middle(a, b);
+        }
+        bridge(out, Math.max(1, round(.13 * fps)));
+        return out;
+    }
+
+    /** As above; a and b are the landmarks whose confidence weights each frame. */
+    static Point[] smoothTrack(Point[] track, Pose[] poses, double fps, double aspect, int level, int a, int b) {
         if (level <= 0 || level >= SMOOTHING_HZ.length || fps <= 0) return track;
         double omega = 2 * Math.PI * SMOOTHING_HZ[level] / fps;
         if (omega >= 1.5) return track;
@@ -115,7 +131,7 @@ final class SwingMath {
                     x[i] = track[start + i].x * aspect;
                     y[i] = track[start + i].y;
                     Pose pose = poses == null ? null : poses[start + i];
-                    base[i] = pose == null ? .3 : Math.max(.1, pose.confidence(23, 24));
+                    base[i] = pose == null ? .3 : Math.max(.1, pose.confidence(a, b));
                 }
                 double[] weight = base.clone(), sx = null, sy = null;
                 for (int pass = 0; pass < 3; pass++) {

@@ -53,12 +53,14 @@ final class Overlay {
         final int sharedDrawingPhases;
         /** Pelvis centre as drawn (smoothed); the cm values keep using analysis.pelvis(). */
         final Point[] displayPelvis;
+        /** Shoulder centre as drawn (smoothed like the pelvis), or null to use the pose directly. */
+        final Point[] displayShoulders;
 
         Settings(Clip.Analysis analysis, int[] phases, boolean[] enabled, int[] colors, String[] notes,
                  Point[] rod, double rodCm, int profile, boolean front, boolean angles, boolean showNumbers,
                  int[] thicknesses, int[] noteColors, int[] noteSizes, Point[] noteOffsets, int targetDirection,
                  GuideEdits.Offset[] guideOffsets, List<Drawing.Mark> drawings, int sharedDrawingPhases,
-                 Point[] displayPelvis) {
+                 Point[] displayPelvis, Point[] displayShoulders) {
             this.analysis = analysis;
             this.phases = phases.clone();
             this.enabled = enabled.clone();
@@ -79,6 +81,7 @@ final class Overlay {
             this.drawings = Collections.unmodifiableList(new ArrayList<>(drawings));
             this.sharedDrawingPhases = sharedDrawingPhases;
             this.displayPelvis = displayPelvis == null ? analysis.pelvis() : displayPelvis;
+            this.displayShoulders = displayShoulders;
         }
 
         double[] displacement(int frame) {
@@ -190,7 +193,11 @@ final class Overlay {
         }
         if (pose != null) {
             if (options.enabled[1]) {
-                Shape torso = adjusted(Guide.TORSO, new Shape(pose.middle(23, 24), pose.middle(11, 12), 0), true);
+                // Both ends use the smoothed centres so the line does not shake from frame to frame.
+                Point hipCenter = options.displayPelvis[frame] != null ? options.displayPelvis[frame] : pose.middle(23, 24);
+                Point shoulderCenter = options.displayShoulders != null && options.displayShoulders[frame] != null
+                        ? options.displayShoulders[frame] : pose.middle(11, 12);
+                Shape torso = adjusted(Guide.TORSO, new Shape(hipCenter, shoulderCenter, 0), true);
                 if (options.front) line(new Point(torso.start().x(), torso.end().y()), torso.start(),
                         Color.WHITE, true, false, false, options.thicknesses[Guide.TORSO.line]);
                 line(torso.start(), torso.end(), options.colors[1], false, true, options.front,

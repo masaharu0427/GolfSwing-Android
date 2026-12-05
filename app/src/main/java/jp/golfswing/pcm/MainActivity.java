@@ -790,7 +790,7 @@ public final class MainActivity extends Activity {
     private Overlay.Settings options(List<Mark> drawingSnapshot) {
         return new Overlay.Settings(analysis, phases, lines, colors, notes, rod, rodCm(), profile, front,
                 angles, showNumbers, thicknesses, noteColors, noteSizes, noteOffsets, targetDirection, guideOffsets,
-                drawingSnapshot, sharedDrawingPhases, displayPelvis(analysis));
+                drawingSnapshot, sharedDrawingPhases, displayPelvis(analysis), smoothedShoulders(analysis));
     }
 
     private void loadFrame() {
@@ -1178,7 +1178,7 @@ public final class MainActivity extends Activity {
     private int pelvisSmoothing = 2;
     private Clip.Analysis smoothedFor;
     private int smoothedLevel = -1;
-    private Point[] smoothedPelvis;
+    private Point[] smoothedPelvis, shoulderCenters;
 
     private Point[] displayPelvis(Clip.Analysis analysis) {
         if (analysis == null) return null;
@@ -1186,12 +1186,20 @@ public final class MainActivity extends Activity {
             Clip source = analysis.clip();
             double analysisFps = analysis.poses().length > 1 && analysis.endUs() > analysis.startUs()
                     ? (analysis.poses().length - 1) * 1_000_000.0 / (analysis.endUs() - analysis.startUs()) : source.fps;
-            smoothedPelvis = SwingMath.smoothTrack(analysis.pelvis(), analysis.poses(), analysisFps,
-                    (double) source.width / source.height, pelvisSmoothing);
+            double aspect = (double) source.width / source.height;
+            smoothedPelvis = SwingMath.smoothTrack(analysis.pelvis(), analysis.poses(), analysisFps, aspect, pelvisSmoothing);
+            shoulderCenters = SwingMath.smoothTrack(SwingMath.center(analysis.poses(), 11, 12, analysisFps),
+                    analysis.poses(), analysisFps, aspect, pelvisSmoothing, 11, 12);
             smoothedFor = analysis;
             smoothedLevel = pelvisSmoothing;
         }
         return smoothedPelvis;
+    }
+
+    private Point[] smoothedShoulders(Clip.Analysis analysis) {
+        if (analysis == null) return null;
+        displayPelvis(analysis);
+        return pelvisSmoothing == 0 ? null : shoulderCenters;
     }
 
     private void lineSettings() {
@@ -1230,11 +1238,11 @@ public final class MainActivity extends Activity {
         body.addView(angle);
         body.addView(numeric);
         int[] smoothing = {pelvisSmoothing};
-        Button smooth = button("骨盤中心の円の動きのなめらかさ  " + SwingMath.SMOOTHING_NAMES[smoothing[0]], false, null);
-        smooth.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("骨盤中心の円の動きのなめらかさ")
+        Button smooth = button("骨盤中心・胸の中心線のなめらかさ  " + SwingMath.SMOOTHING_NAMES[smoothing[0]], false, null);
+        smooth.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("骨盤中心・胸の中心線のなめらかさ")
                 .setSingleChoiceItems(SwingMath.SMOOTHING_NAMES, smoothing[0], (d, choice) -> {
                     smoothing[0] = choice;
-                    smooth.setText("骨盤中心の円の動きのなめらかさ  " + SwingMath.SMOOTHING_NAMES[choice]);
+                    smooth.setText("骨盤中心・胸の中心線のなめらかさ  " + SwingMath.SMOOTHING_NAMES[choice]);
                     d.dismiss();
                 }).setNegativeButton("キャンセル", null).show());
         body.addView(smooth);
