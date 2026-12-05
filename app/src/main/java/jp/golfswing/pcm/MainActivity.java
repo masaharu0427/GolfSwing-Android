@@ -324,7 +324,7 @@ public final class MainActivity extends Activity {
         guideHint.setVisibility(View.GONE);
         guidePanel.addView(guideHint);
         guideActions = row();
-        fill(guideActions, button("選んだ線・円をリセット", false, this::resetGuide));
+        fill(guideActions, button("↶ 元に戻す", false, this::undoDrawing));
         fill(guideActions, button("調整を終了", false, this::finishGuideEdit));
         guideActions.setVisibility(View.GONE);
         guidePanel.addView(guideActions);

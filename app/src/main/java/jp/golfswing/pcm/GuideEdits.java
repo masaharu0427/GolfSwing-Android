@@ -38,7 +38,7 @@ final class GuideEdits {
 
         boolean shownAtPhase(boolean front, int phase) {
             return switch (this) {
-                case SHOULDERS -> front ? phase == 0 || phase == 6 : phase == 3 || phase == 6 || phase == 7 || phase == 8;
+                case SHOULDERS -> front ? phase == 0 || phase == 6 : phase == 3 || phase == 8;
                 case HIP_KNEE, REAR_VERTICAL -> phase == 0;
                 default -> true;
             };

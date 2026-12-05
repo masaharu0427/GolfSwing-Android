@@ -200,6 +200,13 @@ final class Overlay {
                 Shape torso = adjusted(Guide.TORSO, new Shape(hipCenter, shoulderCenter, 0), true);
                 if (options.front) line(new Point(torso.start().x(), torso.end().y()), torso.start(),
                         Color.WHITE, true, false, false, options.thicknesses[Guide.TORSO.line]);
+                else {
+                    // Rear view: the address (P1) lean as a white dotted line from the current pelvis
+                    // centre, as long as the current line, so the angle can be compared all swing.
+                    Point addressEnd = addressLean(torso, p1Torso());
+                    if (addressEnd != null) line(torso.start(), addressEnd, Color.WHITE, true, false, false,
+                            options.thicknesses[Guide.TORSO.line]);
+                }
                 line(torso.start(), torso.end(), options.colors[1], false, true, options.front,
                         options.thicknesses[Guide.TORSO.line]);
             }
@@ -361,6 +368,30 @@ final class Overlay {
 
     private void guideVertical(Guide guide, double x, double top, double bottom) {
         guideLine(guide, new Point(x, top), new Point(x, bottom), true, false, false);
+    }
+
+    /** Chest-pelvis line at P1, with the same smoothing and adjustment as the current one. */
+    private Shape p1Torso() {
+        int first = options.phases[0];
+        Pose address = options.analysis.poses()[first];
+        if (address == null) return null;
+        Point hip = options.displayPelvis[first] != null ? options.displayPelvis[first] : address.middle(23, 24);
+        Point shoulders = options.displayShoulders != null && options.displayShoulders[first] != null
+                ? options.displayShoulders[first] : address.middle(11, 12);
+        return adjusted(Guide.TORSO, new Shape(hip, shoulders, 0), true);
+    }
+
+    /** End of a line from the current pelvis centre at the P1 angle and the current length. */
+    private Point addressLean(Shape current, Shape address) {
+        if (address == null) return null;
+        double width = box.width(), height = box.height();
+        double ax = (address.end().x() - address.start().x()) * width, ay = (address.end().y() - address.start().y()) * height;
+        double reference = Math.hypot(ax, ay);
+        double length = Math.hypot((current.end().x() - current.start().x()) * width,
+                (current.end().y() - current.start().y()) * height);
+        if (reference < 1 || length < 1) return null;
+        return new Point(current.start().x() + ax / reference * length / width,
+                current.start().y() + ay / reference * length / height);
     }
 
     private void guideLine(Guide guide, Point a, Point b, boolean dashed, boolean label, boolean verticalBasis) {
